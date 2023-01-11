@@ -954,6 +954,108 @@ void get_default_route_cb(struct nl_object* obj, void* arg)
 #endif
 #endif
 }
+
+bool NetLinkIfc::getInterface(const string& if_name, iface_info& interface)
+{
+    std::lock_guard<std::recursive_mutex> guard(g_state_mutex);
+    if (m_link_clone == NULL)
+    {
+#ifdef ENABLE_RDKLOGGER
+        RDK_LOG( RDK_LOG_ERROR, "LOG.RDK.NLMON", "%s(%d): NetLinkIfc::getInterface: Link Cache is not updated yet. Returning\n", __FILE__, __LINE__);
+#else
+        printf ("NetLinkIfc::getInterface: Link Cache is not updated yet. Returning\n");
+#endif
+        return false;
+    }
+
+    struct rtnl_link* link = rtnl_link_get_by_name(m_link_clone, if_name.c_str());
+    if (link == NULL)
+        return false;
+
+    interface.m_if_name = if_name;
+    interface.m_if_index = rtnl_link_get_ifindex(link);
+    interface.m_if_flags = rtnl_link_get_flags(link);
+    struct nl_addr* addr = rtnl_link_get_addr(link);         // TODO: Returns: Link layer address or NULL if not set.
+    if (addr)
+    {
+        char mac_address[18];
+        nl_addr2str(addr, mac_address, sizeof(mac_address));
+        interface.m_if_macaddr = mac_address;
+    }
+    rtnl_link_put(link);
+    return true;
+}
+
+void NetLinkIfc::get_neigh_mac_addr(const string& if_name, const string& neigh_ip_addr_str, bool is_ipv6, string& neigh_mac_addr_str)
+{
+    neigh_mac_addr_str.clear();
+    std::lock_guard<std::recursive_mutex> guard(g_state_mutex);
+    if (m_link_clone == NULL)
+    {
+#ifdef ENABLE_RDKLOGGER
+        RDK_LOG( RDK_LOG_ERROR, "LOG.RDK.NLMON", "%s(%d): NetLinkIfc::get_neigh_mac_addr: Link Cache is not updated yet. Returning\n", __FILE__, __LINE__);
+#else
+        printf ("NetLinkIfc::get_neigh_mac_addr: Link Cache is not updated yet. Returning\n");
+#endif
+        return;
+    }
+
+    int if_index, err;
+    struct nl_cache *neigh_cache;
+    struct rtnl_neigh *neigh;
+    struct nl_addr *neigh_ip_addr, *neigh_ll_addr;
+
+    if (0 == (if_index = rtnl_link_name2i(m_link_clone, if_name.c_str())))
+    {
+#ifdef ENABLE_RDKLOGGER
+        RDK_LOG( RDK_LOG_ERROR, "LOG.RDK.NLMON", "%s(%d): invalid interface %s\n", __FILE__, __LINE__, if_name.c_str());
+#else
+        printf("invalid interface %s\n", if_name.c_str());
+#endif
+        return;
+    }
+    if (0 != (err = nl_addr_parse(neigh_ip_addr_str.c_str(), is_ipv6 ? AF_INET6 : AF_INET, &neigh_ip_addr)))
+    {
+#ifdef ENABLE_RDKLOGGER
+        RDK_LOG( RDK_LOG_ERROR, "LOG.RDK.NLMON", "%s(%d): failed to parse neigh_ip_addr_str %s. err = %s\n", __FILE__, __LINE__, neigh_ip_addr_str.c_str(), nl_geterror(err));
+#else
+        printf("failed to parse neigh_ip_addr_str %s. err = %s\n", neigh_ip_addr_str.c_str(), nl_geterror(err));
+#endif
+        return;
+    }
+    if (0 != (err = rtnl_neigh_alloc_cache(m_clisocketId, &neigh_cache)))
+    {
+#ifdef ENABLE_RDKLOGGER
+        RDK_LOG( RDK_LOG_ERROR, "LOG.RDK.NLMON", "%s(%d): failed to allocate neighbor cache. err = %s\n", __FILE__, __LINE__, nl_geterror(err));
+#else
+        printf("failed to allocate neighbor cache. err = %s\n", nl_geterror(err));
+#endif
+        goto free_neigh_ip_addr;
+    }
+    if (NULL == (neigh = rtnl_neigh_get(neigh_cache, if_index, neigh_ip_addr)))
+    {
+#ifdef ENABLE_RDKLOGGER
+        RDK_LOG( RDK_LOG_ERROR, "LOG.RDK.NLMON", "%s(%d): no neigh with ip addr %s on interface %s\n", __FILE__, __LINE__, neigh_ip_addr_str.c_str(), if_name.c_str());
+#else
+        printf("no neigh with ip addr %s on interface %s\n", neigh_ip_addr_str.c_str(), if_name.c_str());
+#endif
+        goto free_neigh_cache;
+    }
+
+    if (NULL != (neigh_ll_addr = rtnl_neigh_get_lladdr(neigh)))
+    {
+        char mac_address[18];
+        nl_addr2str(neigh_ll_addr, mac_address, sizeof(mac_address));
+        neigh_mac_addr_str = mac_address;
+    }
+    rtnl_neigh_put(neigh); // give neigh object back to neigh cache
+
+free_neigh_cache:
+    nl_cache_free(neigh_cache);
+free_neigh_ip_addr:
+    nl_addr_put(neigh_ip_addr);
+}
+
 void NetLinkIfc::link_change_cb(struct nl_cache *cache, struct nl_object *obj, int action, void *data)
 {
     std::lock_guard<std::recursive_mutex> guard(g_state_mutex);

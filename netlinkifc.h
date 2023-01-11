@@ -215,6 +215,8 @@ public:
         bool getIpaddr(string ifc,unsigned int family,vector<string>& ipaddr);
         void getInterfaces(std::vector<iface_info> &interfaces);
         bool getDefaultRoute(bool is_ipv6, string& interface, string& gateway);
+        bool getInterface(const string& if_name, iface_info& interface);
+        void get_neigh_mac_addr(const string& if_name, const string& neigh_ip_addr_str, bool is_ipv6, string& neigh_mac_addr_str);
 
         inline void addSubscriber(Subscriber* s){ m_subscribers.push_back(s); }
         inline void deleteSubscriber(Subscriber* s)
