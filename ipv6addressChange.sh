@@ -45,17 +45,11 @@ if [ "x$cmd" == "xadd" ] && [ "x$flags" == "xglobal" ]; then
      if [[ $addr == fd* ]] || [[ $addr == fc* ]]; then
        echo " It is ULA address, no need to create IPv6 flags"
      else
-       if [ $SKY_EPG_SUPPORT == "true" ]; then
           if [ $ifc != "dobby0" ]; then
               echo " Creating IPv6 flags for $ifc"
               touch /tmp/estb_ipv6
               touch /tmp/addressaquired_ipv6
           fi
-       else
-          echo " Creating IPv6 flags for $ifc"
-          touch /tmp/estb_ipv6
-          touch /tmp/addressaquired_ipv6
-       fi
      fi
    else
      if [[ $addr == 169.254* ]] || [[ $addr == 192.168.18.10 ]]; then
