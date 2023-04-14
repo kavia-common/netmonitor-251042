@@ -615,15 +615,36 @@ void NetLinkIfc::deleteinterfaceroutes(string ifc, unsigned int family)
 
 void delete_route_cb(struct nl_object *obj, void *arg)
 {
+   struct rtnl_route *route = (struct rtnl_route*)nl_object_priv(obj);
+   int err;
 #ifdef _DEBUG_
+   char addBuf[32];
 #ifdef ENABLE_RDKLOGGER
    RDK_LOG(RDK_LOG_INFO, "LOG.RDK.NLMON", "%s(%d):TRYING TO DELETE ROUTE \n", __FILE__, __LINE__);
 #else
    cout<<"TRYING TO DELETE ROUTE"<<endl;
 #endif
+   cout << "  table:" << rtnl_route_get_table(route) << endl;
+   cout << "  scope:" << (uint32_t)rtnl_route_get_scope(route) << endl;
+   cout << "  tos:" << (uint32_t)rtnl_route_get_tos(route) << endl;
+   cout << "  protocol:" << (uint32_t)rtnl_route_get_protocol(route) << endl;
+   cout << "  priority:" << rtnl_route_get_priority(route) << endl;
+   cout << "  family:" << (uint32_t)rtnl_route_get_family(route) << endl;
+   cout << "  type:" << (uint32_t)rtnl_route_get_type(route) << endl;
+   cout << "  flags:" << rtnl_route_get_flags(route) << endl;
+   cout << "  iif:" << rtnl_route_get_iif(route) << endl;
+   cout << "  nnexthops:" << rtnl_route_get_nnexthops(route) << endl;
+   cout << "  ttl_propagate:" << rtnl_route_get_ttl_propagate(route) << endl;
+   cout << "  src:" << nl_addr2str(rtnl_route_get_src(route), addBuf, sizeof(addBuf)) << endl;
+   cout << "  dst:" << nl_addr2str(rtnl_route_get_dst(route), addBuf, sizeof(addBuf)) << endl;
+   cout << "  pref_src:" << nl_addr2str(rtnl_route_get_pref_src(route), addBuf, sizeof(addBuf)) << endl;
 #endif
-   struct rtnl_route *route = (struct rtnl_route*)nl_object_priv(obj);
-   int err;
+
+    if (RTN_LOCAL == rtnl_route_get_type(route)) {
+        cout<<"NetLinkIfc::delete_route_cb: Refusing to delete local route. Returning"<<endl;
+        return;
+    }
+
    if ((err = rtnl_route_delete((struct nl_sock *)arg, route, 0)) < 0)
    {
 #ifdef _DEBUG
